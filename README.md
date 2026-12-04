@@ -1,6 +1,6 @@
 # Soren
 
-Soren is a stateful, Notion-grounded corporate assistant and voice-channel meeting summarizer for Discord. Soren is built to understand organizational context from a Notion "Central Wiki," support natural mentions, update records, and keep a cached, searchable database of workspace items with SQLite FTS5.
+Soren is a security-conscious, stateful Discord operations assistant grounded in Notion. It combines workspace retrieval, tool-using AI workflows, encrypted per-server credentials, and speaker-attributed voice meeting intelligence. Its local SQLite FTS5 index keeps organizational context searchable without making the search index the source of truth.
 
 ---
 
@@ -19,6 +19,17 @@ Soren is a stateful, Notion-grounded corporate assistant and voice-channel meeti
 - **`/notes start` / `/notes stop`** — Soren joins your voice channel, transcribes conversations in real-time (with multilingual Hindi/English/Hinglish support via Groq Whisper), and posts beautiful, structured AI-generated meeting notes when done.
 - **Per-Server API Keys (`/notes setkey`)** — Server owners set their own Groq and Gemini API keys.
 - **Resilient Audio Pipelines** — Handles packet losses and abrupt disconnects gracefully, using an incremental speaker-endpointed pipeline.
+
+### Security & Privacy
+- **Encrypted tenant credentials** — per-server API credentials use versioned AES-256-GCM encryption with random IVs and authenticated decryption that fails closed.
+- **Access-aware tools** — role checks, guild/resource ownership checks, confirmation flows, and secret-redacted errors protect administrative actions.
+- **Local search index** — Notion content is cached in SQLite FTS5; treat the database and its backups as sensitive workspace data.
+
+---
+
+## License
+
+ISC — see [LICENSE](LICENSE).
 
 ---
 
@@ -133,8 +144,8 @@ To connect Soren with your Notion workspace:
 
 1. **Clone the repository and install dependencies**:
    ```bash
-   git clone <repository-url>
-   cd Notes101
+   git clone https://github.com/Omnori/Soren.git
+   cd Soren
    npm install
    ```
 
