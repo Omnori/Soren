@@ -516,29 +516,38 @@ async function runAssistantTests() {
     // -------------------------------------------------------------
     console.log('\n--- [Area 5] Caller Identity Resolution & Anti-Question Guarding ---');
 
-    test('resolveCallerIdentity resolves Abhi from display name or handle', () => {
+    test('resolveCallerIdentity never infers privileged roles from display names', () => {
         const { resolveCallerIdentity } = require('../lib/assistantEngine');
         const res1 = resolveCallerIdentity(testGuildId, '123', {
             targetMember: { displayName: 'Abhyudaya', username: 'abhi_om', id: '123' },
         });
-        assert.strictEqual(res1.resolvedName, 'Abhi');
-        assert.strictEqual(res1.notionAssignee, 'Abhi');
-        assert.ok(res1.roleDescription.includes('Co-Founder'));
+        assert.strictEqual(res1.resolvedName, 'Abhyudaya');
+        assert.strictEqual(res1.notionAssignee, 'Abhyudaya');
+        assert.strictEqual(res1.roleDescription, 'Team Member');
+        assert.strictEqual(res1.hasVerifiedNotionIdentity, false);
 
         const res2 = resolveCallerIdentity(testGuildId, '124', {
             targetMember: { displayName: 'Abhi', username: 'user124', id: '124' },
         });
         assert.strictEqual(res2.resolvedName, 'Abhi');
+        assert.strictEqual(res2.hasVerifiedNotionIdentity, false);
     });
 
-    test('resolveCallerIdentity resolves Himanshu from display name or handle', () => {
+    test('resolveCallerIdentity does not map lookalike names to another member', () => {
         const { resolveCallerIdentity } = require('../lib/assistantEngine');
         const res1 = resolveCallerIdentity(testGuildId, '456', {
             targetMember: { displayName: 'Himanshu Yadav', username: 'himanshu', id: '456' },
         });
-        assert.strictEqual(res1.resolvedName, 'Himanshu');
-        assert.strictEqual(res1.notionAssignee, 'Himanshu');
-        assert.ok(res1.roleDescription.includes('Co-Founder'));
+        assert.strictEqual(res1.resolvedName, 'Himanshu Yadav');
+        assert.strictEqual(res1.notionAssignee, 'Himanshu Yadav');
+        assert.strictEqual(res1.roleDescription, 'Team Member');
+        assert.strictEqual(res1.hasVerifiedNotionIdentity, false);
+
+        const attacker = resolveCallerIdentity(testGuildId, '999', {
+            targetMember: { displayName: 'Abhinav', username: 'abhinav', id: '999' },
+        });
+        assert.strictEqual(attacker.resolvedName, 'Abhinav');
+        assert.notStrictEqual(attacker.notionAssignee, 'Abhi');
     });
 
     test('resolveCallerIdentity resolves mapped user from SQLite', () => {
@@ -716,6 +725,12 @@ async function runAssistantTests() {
         const originalGetClient = require('../lib/notion').getNotionClient;
         require('../lib/notion').getNotionClient = () => ({
             pages: {
+                retrieve: async ({ page_id }) => ({
+                    id: page_id,
+                    object: 'page',
+                    parent: { type: 'page_id', page_id: 'wiki_rbac' },
+                    properties: {},
+                }),
                 update: async ({ page_id, archived }) => {
                     if (archived) archivedPageId = page_id;
                     return {};

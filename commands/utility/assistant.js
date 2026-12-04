@@ -79,14 +79,6 @@ module.exports = {
 
         const sub = interaction.options.getSubcommand();
 
-        if (sub === 'clear') {
-            clearConversationHistory(guildId, interaction.channelId);
-            return interaction.reply({
-                content: '🧹 Short-term memory wiped for this channel. Notion is untouched, and I\'ve officially forgotten that last tangent. Fresh slate!',
-                flags: MessageFlags.Ephemeral,
-            });
-        }
-
         if (sub === 'status') {
             const config = getGuildConfig(guildId);
             const wiki = getGuildWiki(guildId);
@@ -112,6 +104,14 @@ module.exports = {
         if (!hasAdminPermission(interaction)) {
             return interaction.reply({
                 content: '⛔ You need Manage Server or Administrator permission to configure assistant settings.',
+                flags: MessageFlags.Ephemeral,
+            });
+        }
+
+        if (sub === 'clear') {
+            clearConversationHistory(guildId, interaction.channelId);
+            return interaction.reply({
+                content: '🧹 Short-term memory wiped for this channel. Notion is untouched, and I\'ve officially forgotten that last tangent. Fresh slate!',
                 flags: MessageFlags.Ephemeral,
             });
         }

@@ -32,6 +32,7 @@ const {
 const { publishMeetingNotes, getNotionClient } = require('../../../lib/notion');
 const { sanitizeErrorMessage } = require('../../../lib/safeError');
 const { truncateDiscordText } = require('../../../lib/discordUtils');
+const { hasAdminPermission } = require('../../../lib/assistantDiscord');
 
 // ~1.0s of 16kHz mono 16-bit audio; filters short noise blips and cuts Groq STT RPD burn & hallucinations
 const MIN_UTTERANCE_BYTES = 32000;
@@ -274,6 +275,7 @@ async function startNotes(interaction) {
 
     const session = createSession(guildId, {
         connection,
+        startedByUserId: interaction.user.id,
         textChannelId: interaction.channelId,
         voiceChannelName: voiceChannel.name,
         startedAt: new Date(),
@@ -510,6 +512,15 @@ async function stopNotes(interaction) {
         return;
     }
 
+    const canStop = hasAdminPermission(interaction) || session.startedByUserId === interaction.user.id;
+    if (!canStop) {
+        await interaction.reply({
+            content: '⛔ Only the person who started this notes session or a server administrator can stop it.',
+            flags: MessageFlags.Ephemeral,
+        });
+        return;
+    }
+
     await interaction.deferReply();
 
     session.connection.receiver.speaking.removeListener('start', session.onSpeakingStart);
@@ -534,6 +545,7 @@ async function stopNotes(interaction) {
             durationSeconds: (Date.now() - session.startedAt.getTime()) / 1000,
             participantCount: session.participants.size,
             participants: [...session.participants.values()],
+            participantMap: [...session.participants.entries()],
             summaryProvider: session.summaryProvider,
             summaryModel: getActiveSummaryModel(session.summaryProvider, session),
             transcriptEntriesCount: 0,
@@ -581,6 +593,7 @@ async function stopNotes(interaction) {
             durationSeconds: (Date.now() - session.startedAt.getTime()) / 1000,
             participantCount: session.participants.size,
             participants: [...session.participants.values()],
+            participantMap: [...session.participants.entries()],
             summaryProvider: provider,
             summaryModel,
             transcriptEntriesCount: session.transcript.length,
@@ -635,6 +648,7 @@ async function stopNotes(interaction) {
         durationSeconds: (Date.now() - session.startedAt.getTime()) / 1000,
         participantCount: session.participants.size,
         participants: [...session.participants.values()],
+        participantMap: [...session.participants.entries()],
         summaryProvider: provider,
         summaryModel,
         transcriptEntriesCount: session.transcript.length,
@@ -677,7 +691,21 @@ async function handleButton(interaction) {
             } catch {
                 participantNames = [];
             }
-            const participantMap = new Map(participantNames.map((name, idx) => [String(idx), name]));
+
+            let participantMap;
+            if (sessionRow.participant_map) {
+                try {
+                    participantMap = new Map(JSON.parse(sessionRow.participant_map));
+                } catch {
+                    participantMap = null;
+                }
+            }
+            if (!participantMap) {
+                // Legacy rows did not persist Discord IDs. Mark these entries
+                // explicitly so they are never mistaken for real user IDs.
+                participantMap = new Map(participantNames.map((name, idx) => [`legacy:${idx}`, name]));
+            }
+
             entry = {
                 guildId: sessionRow.guild_id,
                 sessionInfo: {
@@ -764,6 +792,7 @@ async function handleButton(interaction) {
         durationSeconds: (Date.now() - effectiveSession.startedAt.getTime()) / 1000,
         participantCount: sessionInfo.participants?.size || 0,
         participants: sessionInfo.participants ? [...sessionInfo.participants.values()] : [],
+        participantMap: sessionInfo.participants ? [...sessionInfo.participants.entries()] : [],
         summaryProvider: settings.provider,
         summaryModel: getActiveSummaryModel(settings.provider, settings),
         transcriptEntriesCount: transcriptText.split('\n').filter(Boolean).length,

@@ -1,6 +1,13 @@
 const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
-const { getGuildConfig, setGuildNotionConfig, upsertUserMapping, getUserMappingsByGuild } = require('../../lib/guildConfig');
-const { getNotionClient, validateWikiPageAccess, provisionWikiStructure } = require('../../lib/notion');
+const {
+    getGuildConfig,
+    setGuildNotionConfig,
+    upsertUserMapping,
+    getUserMappingsByGuild,
+    clearGuildNotionData,
+} = require('../../lib/guildConfig');
+const { hasAdminPermission } = require('../../lib/assistantDiscord');
+const { getNotionClient, validateWikiPageAccess, provisionWikiStructure, withRetry } = require('../../lib/notion');
 const { scanNotionWiki } = require('../../lib/notionScanner');
 const { getGuildWiki, getNotionItemsByGuild } = require('../../lib/database');
 const { sanitizeErrorMessage } = require('../../lib/safeError');
@@ -80,6 +87,13 @@ module.exports = {
             });
         }
 
+        if (!hasAdminPermission(interaction)) {
+            return interaction.reply({
+                content: '⛔ You need Manage Server or Administrator permission to manage Notion.',
+                flags: MessageFlags.Ephemeral,
+            });
+        }
+
         const subcommand = interaction.options.getSubcommand();
 
         try {
@@ -111,14 +125,22 @@ module.exports = {
                     }
 
                     // Auto-provision or link Meetings, Org Info, Action Items, and Members DBs
-                    let provision = null;
+                    const existingConfig = getGuildConfig(guildId);
+                    let provision;
                     try {
                         provision = await provisionWikiStructure(token, validation.pageId, {
-                            ...getGuildConfig(guildId),
+                            ...existingConfig,
                             orgName: interaction.guild?.name,
                         });
                     } catch (provErr) {
-                        console.warn(`[notionCommand] Non-fatal provisioning warning:`, provErr.message);
+                        console.warn(`[notionCommand] Provisioning failed:`, provErr.message);
+                        return interaction.editReply({
+                            content: `❌ Notion access was verified, but provisioning failed: ${sanitizeErrorMessage(provErr)}\nNo configuration was changed.`,
+                        });
+                    }
+
+                    if (existingConfig.wikiPageId && existingConfig.wikiPageId !== validation.pageId) {
+                        clearGuildNotionData(guildId, { includeMappings: false });
                     }
 
                     // Save config
@@ -164,14 +186,17 @@ module.exports = {
                     });
 
                     if (result.success) {
+                        const warning = result.warning ? `\n\n⚠️ ${result.warning}` : '';
                         return interaction.editReply({
-                            content: `✅ **Notion Central Wiki Scan Complete!**\n- Items Scanned & Cached: \`${result.itemsScannedCount}\`\n- Total Time: \`${result.durationSeconds}s\`\n\nGrounding context has been compiled and indexed. You can now use \`/ask\` to query the wiki workspace!`,
-                        });
-                    } else {
-                        return interaction.editReply({
-                            content: `❌ **Wiki Scan Failed:** ${result.error}`,
+                            content: `✅ **Notion Central Wiki Scan Complete!**\n- Items Scanned & Cached: \`${result.itemsScannedCount}\`\n- Total Time: \`${result.durationSeconds}s\`${warning}\n\nGrounding context has been compiled and indexed. You can now use \`/ask\` to query the wiki workspace!`,
                         });
                     }
+                    if (result.code === 'SCAN_IN_PROGRESS') {
+                        return interaction.editReply({ content: `⏳ ${result.error}` });
+                    }
+                    return interaction.editReply({
+                        content: `❌ **Wiki Scan Failed:** ${result.error}\nThe previous cache was left unchanged.`,
+                    });
                 }
 
                 case 'status': {
@@ -228,20 +253,31 @@ ${mappings.map((m) => `- <@${m.discord_user_id}> ➡️ **Notion: ${m.notion_use
                     let matchedName = targetNameOrEmail;
 
                     try {
-                        const usersRes = await client.users.list({});
                         const targetLower = targetNameOrEmail.toLowerCase();
+                        const matches = [];
+                        let cursor;
+                        do {
+                            const usersRes = await withRetry(() => client.users.list({
+                                start_cursor: cursor,
+                                page_size: 100,
+                            }));
+                            for (const user of (usersRes.results || [])) {
+                                if (user.type !== 'person') continue;
+                                if (user.name?.toLowerCase() === targetLower || user.person?.email?.toLowerCase() === targetLower) {
+                                    matches.push(user);
+                                }
+                            }
+                            cursor = usersRes.has_more ? usersRes.next_cursor : undefined;
+                        } while (cursor);
 
-                        // Try to find matching user in workspace
-                        const matchedUser = (usersRes.results || []).find((u) => {
-                            if (u.type !== 'person') return false;
-                            if (u.name?.toLowerCase() === targetLower) return true;
-                            if (u.person?.email?.toLowerCase() === targetLower) return true;
-                            return false;
-                        });
-
-                        if (matchedUser) {
-                            notionUserId = matchedUser.id;
-                            matchedName = matchedUser.name || matchedName;
+                        if (matches.length > 1) {
+                            return interaction.editReply({
+                                content: `⚠️ Multiple Notion users match **${targetNameOrEmail}**. Use their exact email address instead.`,
+                            });
+                        }
+                        if (matches.length === 1) {
+                            notionUserId = matches[0].id;
+                            matchedName = matches[0].name || matchedName;
                         }
                     } catch (err) {
                         console.warn('[notionCommand] Warning fetching Notion users list:', err.message);

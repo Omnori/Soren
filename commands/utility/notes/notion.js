@@ -3,6 +3,7 @@ const {
     getGuildConfig,
     setGuildNotionConfig,
     clearGuildNotionConfig,
+    clearGuildNotionData,
 } = require('../../../lib/guildConfig');
 const {
     normalizeNotionId,
@@ -251,7 +252,12 @@ async function handleCreateHub(interaction) {
 
     try {
         const orgName = interaction.options.getString('name')?.trim() || interaction.guild?.name || 'Soren';
-        const page = await createCentralWikiHub(config.notionToken, config.wikiPageId, orgName);
+        const page = await createCentralWikiHub(config.notionToken, config.wikiPageId, orgName, null, {
+            meetingsDbId: config.meetingsDbId,
+            orgInfoPageId: config.orgInfoPageId,
+            actionItemsDbId: config.actionItemsDbId,
+            membersDbId: config.membersDbId,
+        });
         const pageUrl = page.url || `https://notion.so/${page.id.replace(/-/g, '')}`;
 
         await interaction.editReply({
@@ -285,6 +291,7 @@ async function handleClearNotion(interaction) {
     }
 
     clearGuildNotionConfig(guildId);
+    clearGuildNotionData(guildId, { includeMappings: true });
 
     // Cancel any active ask collectors for this guild
     for (const [key, collector] of activeAskCollectors.entries()) {
