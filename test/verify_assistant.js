@@ -300,11 +300,10 @@ async function runAssistantTests() {
     // -------------------------------------------------------------
     console.log('\n--- [Area 3] Grounded Assistant Prompting ---');
 
-    test('TOOL_DEFINITIONS includes read_notice_board and update_notice_board', () => {
+    test('TOOL_DEFINITIONS includes unified notice_board tool', () => {
         const { TOOL_DEFINITIONS } = require('../lib/assistantEngine');
         const toolNames = TOOL_DEFINITIONS.map((t) => t.function.name);
-        assert.ok(toolNames.includes('read_notice_board'), 'Must register read_notice_board tool');
-        assert.ok(toolNames.includes('update_notice_board'), 'Must register update_notice_board tool');
+        assert.ok(toolNames.includes('notice_board'), 'Must register notice_board tool');
     });
 
     test('TOOL_DEFINITIONS includes autonomous task, meeting, org info, and notes tools', () => {
@@ -313,22 +312,18 @@ async function runAssistantTests() {
         assert.ok(toolNames.includes('list_user_tasks'), 'Must register list_user_tasks tool');
         assert.ok(toolNames.includes('update_user_task'), 'Must register update_user_task tool');
         assert.ok(toolNames.includes('get_recent_meetings'), 'Must register get_recent_meetings tool');
-        assert.ok(toolNames.includes('read_org_info'), 'Must register read_org_info tool');
-        assert.ok(toolNames.includes('read_member_notes'), 'Must register read_member_notes tool');
+        assert.ok(toolNames.includes('org_info'), 'Must register org_info tool');
+        assert.ok(toolNames.includes('member_notes'), 'Must register member_notes tool');
     });
 
-    test('getSystemPrompt correctly injects workspace Table of Contents and Notice Board tools', () => {
+    test('getSystemPrompt correctly injects workspace Table of Contents and concise tool directive', () => {
         const sysPrompt = getSystemPrompt(testGuildId);
         assert.ok(sysPrompt.includes('Central Wiki Hub'), 'Prompt must contain the indexed Wiki Title');
         assert.ok(sysPrompt.includes('Product Spec'), 'Prompt must contain indexed child page');
         assert.ok(sysPrompt.includes('Fix Stripe Webhook'), 'Prompt must contain cached task titles');
-        assert.ok(sysPrompt.includes('read_notice_board()'), 'Prompt must mention read_notice_board tool');
-        assert.ok(sysPrompt.includes('update_notice_board'), 'Prompt must mention update_notice_board tool');
         assert.ok(sysPrompt.includes('list_user_tasks'), 'Prompt must mention list_user_tasks tool');
-        assert.ok(sysPrompt.includes('update_user_task'), 'Prompt must mention update_user_task tool');
-        assert.ok(sysPrompt.includes('get_recent_meetings'), 'Prompt must mention get_recent_meetings tool');
-        assert.ok(sysPrompt.includes('read_org_info'), 'Prompt must mention read_org_info tool');
-        assert.ok(sysPrompt.includes('read_member_notes'), 'Prompt must mention read_member_notes tool');
+        assert.ok(sysPrompt.includes('member_notes'), 'Prompt must mention member_notes tool');
+        assert.ok(sysPrompt.includes('Always use the provided function tools'), 'Prompt must enforce tool grounding');
     });
 
     test('getSystemPrompt correctly injects ACTIVE MEMBER FOCUS when targetMember is supplied', () => {
@@ -344,7 +339,7 @@ async function runAssistantTests() {
         const basePrompt = getBaseSystemPrompt();
         assert.ok(basePrompt.includes('You are "Soren"'), 'Must define Soren identity');
         assert.ok(basePrompt.includes('STRICT GROUNDING & BEHAVIORAL RULES'), 'Must include behavioral rules');
-        assert.ok(basePrompt.includes('read_notice_board()'), 'Must include notice board tool description');
+        assert.ok(basePrompt.includes('Always use the provided function tools'), 'Must include concise tool grounding rule');
         assert.ok(basePrompt.includes('list_user_tasks'), 'Must include task list tool description');
         assert.ok(!basePrompt.includes('Central Wiki Hub'), 'Base prompt must not contain guild TOC');
         assert.ok(!basePrompt.includes('ACTIVE MEMBER FOCUS'), 'Base prompt must not contain active member focus');
@@ -702,11 +697,11 @@ async function runAssistantTests() {
         }
     });
 
-    test('TOOL_DEFINITIONS registers update_org_info, append_member_note, and delete_user_task', () => {
+    test('TOOL_DEFINITIONS registers org_info, member_notes, and delete_user_task', () => {
         const { TOOL_DEFINITIONS } = require('../lib/assistantEngine');
         const names = TOOL_DEFINITIONS.map((t) => t.function.name);
-        assert.ok(names.includes('update_org_info'));
-        assert.ok(names.includes('append_member_note'));
+        assert.ok(names.includes('org_info'));
+        assert.ok(names.includes('member_notes'));
         assert.ok(names.includes('delete_user_task'));
     });
 
